@@ -2,63 +2,64 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<title>QR + 수동 출석체크</title>
+<title>QR 출석체크</title>
 <script src="https://unpkg.com/html5-qrcode"></script>
 <style>
-  body { font-family: Arial; text-align: center; }
-  #reader { width: 300px; margin: auto; }
-  #result { margin-top: 20px; font-size: 18px; }
-  input { padding: 8px; font-size: 16px; }
-  button { padding: 8px 12px; font-size: 16px; }
+  body { font-family: Arial; text-align: center; background: #f5f5f5; }
+  .container { max-width: 400px; margin: auto; padding: 20px; background: white; border-radius: 10px; }
+  button { padding: 10px; margin: 5px; width: 90%; font-size: 16px; }
+  input { padding: 10px; width: 65%; font-size: 16px; }
+  #reader { margin-top: 10px; }
+  #result { margin-top: 20px; font-size: 16px; text-align: left; }
 </style>
 </head>
 
 <body>
 
-<h2>📷 QR + 수동 출석체크 시스템</h2>
+<div class="container">
+  <h2>📷 출석체크 시스템</h2>
 
-<!-- 🔹 QR 영역 -->
-<div id="reader"></div>
+  <!-- 🔹 QR 시작 버튼 -->
+  <button onclick="startScanner()">📷 QR 스캔 시작</button>
 
-<!-- 🔹 직접 입력 -->
-<div style="margin-top:20px;">
-  <input type="text" id="manualInput" placeholder="학번 입력">
-  <button onclick="manualCheck()">출석</button>
+  <!-- 🔹 이미지 업로드 -->
+  <button onclick="document.getElementById('fileInput').click()">🖼️ QR 이미지 업로드</button>
+  <input type="file" id="fileInput" accept="image/*" style="display:none" onchange="scanImage(event)">
+
+  <!-- 🔹 수동 입력 -->
+  <div style="margin-top:15px;">
+    <input type="text" id="manualInput" placeholder="학번 입력">
+    <button onclick="manualCheck()">입력 출석</button>
+  </div>
+
+  <!-- 🔹 QR 카메라 영역 -->
+  <div id="reader"></div>
+
+  <!-- 🔹 결과 -->
+  <div id="result"></div>
 </div>
-
-<!-- 🔹 결과 출력 -->
-<div id="result"></div>
 
 <script>
 const registeredStudents = new Set([
-    "2024001",
-    "2024002",
-    "2024003",
-    "2024004",
-    "2024005"
+    "2024001","2024002","2024003","2024004","2024005"
 ]);
 
-const attendance = new Set(); // ⭐ QR + 수동 공용
-const scanned = new Set();    // QR 중복 스캔 방지용
+const attendance = new Set();
+let html5QrCode;
 
-// 🔹 공통 처리 함수 (핵심)
+// 🔹 공통 처리
 function processAttendance(student_id) {
-
     let message = "";
 
-    // 1. 가짜 입력
     if (!/^\d+$/.test(student_id)) {
         message = `${student_id} : 가짜 입력`;
     }
-    // 2. 미등록 학생
     else if (!registeredStudents.has(student_id)) {
         message = `${student_id} : 미등록 학생`;
     }
-    // 3. 중복 출석 (QR이든 수동이든 공통 체크)
     else if (attendance.has(student_id)) {
         message = `${student_id} : 중복 출석`;
     }
-    // 4. 정상 출석
     else {
         attendance.add(student_id);
         message = `${student_id} : 출석 완료`;
@@ -69,15 +70,44 @@ function processAttendance(student_id) {
     document.getElementById("result").prepend(div);
 }
 
-// 🔹 QR 처리
-function processQR(student_id) {
-    if (scanned.has(student_id)) return;
-    scanned.add(student_id);
+// 🔹 QR 스캔 시작 (버튼 눌러야 실행)
+function startScanner() {
+    if (!html5QrCode) {
+        html5QrCode = new Html5Qrcode("reader");
+    }
 
-    processAttendance(student_id);
+    Html5Qrcode.getCameras().then(devices => {
+        if (devices.length) {
+            html5QrCode.start(
+                devices[0].id,
+                { fps: 10, qrbox: 250 },
+                (decodedText) => {
+                    processAttendance(decodedText);
+                }
+            );
+        }
+    }).catch(err => console.error(err));
 }
 
-// 🔹 수동 입력 처리
+// 🔹 이미지로 QR 인식
+function scanImage(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    if (!html5QrCode) {
+        html5QrCode = new Html5Qrcode("reader");
+    }
+
+    html5QrCode.scanFile(file, true)
+        .then(decodedText => {
+            processAttendance(decodedText);
+        })
+        .catch(err => {
+            alert("QR 인식 실패");
+        });
+}
+
+// 🔹 수동 입력
 function manualCheck() {
     const input = document.getElementById("manualInput");
     const student_id = input.value.trim();
@@ -85,27 +115,9 @@ function manualCheck() {
     if (student_id === "") return;
 
     processAttendance(student_id);
-
     input.value = "";
 }
-
-// 🔹 QR 스캐너 실행
-const html5QrCode = new Html5Qrcode("reader");
-
-Html5Qrcode.getCameras().then(devices => {
-    if (devices.length) {
-        html5QrCode.start(
-            devices[0].id,
-            { fps: 10, qrbox: 250 },
-            (decodedText) => {
-                processQR(decodedText);
-            }
-        );
-    }
-}).catch(err => {
-    console.error(err);
-});
 </script>
 
 </body>
-</html>a
+</html>
